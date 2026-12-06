@@ -77,15 +77,17 @@ function createMcpServer(): McpServer {
         "List saved sales notes, optionally continuing from a cursor. Returns a small page and a cursor when more notes remain. Notes are shared in this unauthenticated step and may take a short time to appear across regions.",
       inputSchema: {
         limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(50)
+          .number({ error: "Limit must be a number." })
+          .int({ error: "Limit must be a whole number." })
+          .min(1, { error: "Limit must be at least 1." })
+          .max(50, { error: "Limit must be 50 or less." })
           .default(20)
           .describe("Maximum notes to return in this page; defaults to 20 and cannot exceed 50."),
         cursor: z
-          .string()
-          .min(1)
+          .string({ error: "Cursor must be a string returned by list_notes." })
+          .min(1, {
+            error: "Cursor cannot be empty; omit it to start from the first page.",
+          })
           .optional()
           .describe("Cursor returned by the previous page. Omit to start from the first page."),
       },
@@ -119,8 +121,14 @@ function createMcpServer(): McpServer {
         nextCursor === null
           ? `Listed ${notes.length} note${notes.length === 1 ? "" : "s"}.`
           : `Listed ${notes.length} note${notes.length === 1 ? "" : "s"}. More notes remain; pass nextCursor to continue.`;
+      const noteSummary = notes
+        .map((note) => `- ${JSON.stringify(note.title)} (ID: ${note.id})`)
+        .join("\n");
 
-      return toolResult({ notes, nextCursor, listComplete: page.list_complete }, summary);
+      return toolResult(
+        { notes, nextCursor, listComplete: page.list_complete },
+        noteSummary ? `${summary}\n${noteSummary}` : summary,
+      );
     },
   );
 
@@ -131,7 +139,10 @@ function createMcpServer(): McpServer {
       description:
         "Get one saved sales note by its exact ID. Use an ID returned by list_notes or create_note; this tool does not search by title.",
       inputSchema: {
-        id: z.string().uuid().describe("Exact UUID of the note to retrieve."),
+        id: z
+          .string()
+          .uuid({ error: "Provide a valid note UUID from list_notes or create_note." })
+          .describe("Exact UUID of the note to retrieve."),
       },
       outputSchema: {
         note: noteSchema,
@@ -149,7 +160,10 @@ function createMcpServer(): McpServer {
       }
       if (result.kind === "corrupt") return toolError(result.message);
 
-      return toolResult({ note: result.note }, `Retrieved note ${result.note.id}.`);
+      return toolResult(
+        { note: result.note },
+        `Retrieved note ${result.note.id}.\n${JSON.stringify(result.note, null, 2)}`,
+      );
     },
   );
 
@@ -161,16 +175,16 @@ function createMcpServer(): McpServer {
         "Save a sales note with a short title and its details. Returns the new note ID for later retrieval or deletion. Notes are shared in this unauthenticated step.",
       inputSchema: {
         title: z
-          .string()
+          .string({ error: "Title must be a string." })
           .trim()
-          .min(1)
-          .max(120)
+          .min(1, { error: "Title must be 1-120 characters after trimming." })
+          .max(120, { error: "Title must be 1-120 characters after trimming." })
           .describe("Short note title, 1–120 characters."),
         content: z
-          .string()
+          .string({ error: "Content must be a string." })
           .trim()
-          .min(1)
-          .max(5000)
+          .min(1, { error: "Content must be 1-5,000 characters after trimming." })
+          .max(5000, { error: "Content must be 1-5,000 characters after trimming." })
           .describe("Note details, 1–5,000 characters."),
       },
       outputSchema: {
@@ -191,7 +205,10 @@ function createMcpServer(): McpServer {
       };
       await env.NOTES.put(`${NOTE_PREFIX}${note.id}`, JSON.stringify(note));
 
-      return toolResult({ note }, `Created note ${note.id}: ${note.title}.`);
+      return toolResult(
+        { note },
+        `Created note ${note.id}: ${note.title}.\n${JSON.stringify(note, null, 2)}`,
+      );
     },
   );
 
@@ -202,7 +219,10 @@ function createMcpServer(): McpServer {
       description:
         "Permanently delete one saved sales note by its exact UUID. Use list_notes or get_note first to identify the note; deletion cannot be undone.",
       inputSchema: {
-        id: z.string().uuid().describe("Exact UUID of the note to delete."),
+        id: z
+          .string()
+          .uuid({ error: "Provide a valid note UUID from list_notes or create_note." })
+          .describe("Exact UUID of the note to delete."),
       },
       outputSchema: {
         id: z.string().uuid(),
@@ -217,7 +237,9 @@ function createMcpServer(): McpServer {
     async ({ id }) => {
       const result = await readNote(id);
       if (result.kind === "missing") {
-        return toolError(`Note ${id} was not found. It may already have been deleted.`);
+        return toolError(
+          `Note ${id} was not found. It may already have been deleted; use list_notes to find existing note IDs.`,
+        );
       }
       if (result.kind === "corrupt") return toolError(result.message);
 

@@ -5,12 +5,7 @@
 	"kv_namespaces": [
 		{
 			"binding": "NOTES",
-			"id": "00000000000000000000000000000000" // Replace with the ID from `wrangler kv namespace create NOTES` before remote use.
-		},
-		{
-			"binding": "learn_mcp_step_02_notes",
-			"id": "0e483d1fa86b486795192489fa13660b",
-			"remote": true
+			"id": "0e483d1fa86b486795192489fa13660b"
 		}
 	]
 }

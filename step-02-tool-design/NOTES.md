@@ -1,6 +1,6 @@
 # Step 02: Designing Good Tools
 
-**Live `/mcp` URL:** Awaiting deployment.
+**Live `/mcp` URL:** https://learn-mcp-step-02.mr-abdullahqureshiz.workers.dev/mcp
 
 ## What this server does
 
@@ -8,13 +8,13 @@ The `learn-mcp-step-02` Worker serves four stateless MCP tools at `/mcp`: `list_
 
 ## Configure KV
 
-Before deploying, create a namespace from this directory:
+The `NOTES` binding uses the `learn-mcp-step-02-notes` namespace. To create a separate namespace:
 
 ```powershell
-npx wrangler kv namespace create NOTES
+npx wrangler kv namespace create learn-mcp-step-02-notes
 ```
 
-Copy the returned namespace ID into the `NOTES` binding's `id` field in `wrangler.jsonc`, replacing the placeholder. Do not use the placeholder for a remote deployment.
+Copy the returned namespace ID into the `NOTES` binding's `id` field in `wrangler.jsonc`.
 
 ## Run locally
 
@@ -38,14 +38,17 @@ The Workers test pool checks the tool list, input validation, recoverable missin
 
 ## Deploy
 
-Deployment has not been run. After replacing the KV placeholder with a real namespace ID and confirming the Cloudflare account is configured, deploy from this directory with:
+Deployment was completed on 2026-12-06 from this directory with:
 
 ```powershell
 npm run deploy
 ```
 
-After deployment is approved and verified, replace “Awaiting deployment” above with the live `/mcp` URL. Do not treat the local URL as the public endpoint.
+The public endpoint was verified with a read-only `tools/list` request (HTTP 200), which returned all four notes tools. Do not treat the local URL as the public endpoint.
 
 ## Client testing
 
-Claude (claude.ai and Claude Desktop) and ChatGPT have not been connected or tested. Add the verified public `/mcp` URL as a custom connector/server in each client, test that the model selects the intended notes tools, then save privacy-cropped screenshots as `claude.png` and `chatgpt.png`.
+Claude was manually tested: it selected notes tools, but its responses did not expose note titles, IDs, or retrieved content reliably. The text-fallback fix needs redeployment and another Claude check. ChatGPT has not been connected or tested. Save screenshots only after retesting, and crop private account details.
+
+
+Practice : 1b ,2d, 3A ,4C , 5B ,6B ,7D ,8A ,9C ,10B

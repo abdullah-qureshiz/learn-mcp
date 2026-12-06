@@ -144,6 +144,7 @@ describe("Step 02 notes tools", () => {
 
     expect(created.response.status).toBe(200);
     expect(created.body.result?.content?.[0]?.text).toContain("Created note");
+    expect(created.body.result?.content?.[0]?.text).toContain("Send the price list Friday.");
     expect(created.body.result?.structuredContent).toMatchObject({
       note: {
         title: "Follow up",
@@ -164,6 +165,7 @@ describe("Step 02 notes tools", () => {
         title: "Follow up",
       },
     });
+    expect(retrieved.body.result?.content?.[0]?.text).toContain("Send the price list Friday.");
   });
 
   it("keeps concurrent note creations independent", async () => {
@@ -210,6 +212,10 @@ describe("Step 02 notes tools", () => {
     expect(firstOutput?.nextCursor).toEqual(expect.any(String));
     expect(firstOutput?.notes).toEqual(expect.any(Array));
     expect(firstPage.body.result?.content?.[0]?.text).toContain("More notes remain");
+    expect(firstPage.body.result?.content?.[0]?.text).toMatch(/First|Second|Third/);
+    expect(firstPage.body.result?.content?.[0]?.text).toMatch(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i,
+    );
 
     const cursor = firstOutput?.nextCursor;
     if (typeof cursor !== "string") throw new Error("Expected a continuation cursor.");
@@ -236,7 +242,29 @@ describe("Step 02 notes tools", () => {
       { name: "create_note", arguments: { title: " ", content: "Details" } },
       31,
     );
-    expect(Boolean(invalid.body.error) || invalid.body.result?.isError).toBe(true);
+    const invalidMessage =
+      invalid.body.error?.message ?? invalid.body.result?.content?.[0]?.text;
+    expect(invalidMessage).toContain("Title must be 1-120 characters after trimming.");
+
+    const invalidId = await sendMcpRequest(
+      "tools/call",
+      { name: "get_note", arguments: { id: "not-a-uuid" } },
+      32,
+    );
+    const invalidIdMessage =
+      invalidId.body.error?.message ?? invalidId.body.result?.content?.[0]?.text;
+    expect(invalidIdMessage).toContain("valid note UUID from list_notes or create_note");
+
+    const emptyCursor = await sendMcpRequest(
+      "tools/call",
+      { name: "list_notes", arguments: { cursor: "" } },
+      33,
+    );
+    const emptyCursorMessage =
+      emptyCursor.body.error?.message ?? emptyCursor.body.result?.content?.[0]?.text;
+    expect(emptyCursorMessage).toContain(
+      "Cursor cannot be empty; omit it to start from the first page.",
+    );
   });
 
   it("deletes a note and reports an error for a second deletion", async () => {
@@ -261,6 +289,7 @@ describe("Step 02 notes tools", () => {
     );
     expect(repeated.body.result?.isError).toBe(true);
     expect(repeated.body.result?.content?.[0]?.text).toContain("may already have been deleted");
+    expect(repeated.body.result?.content?.[0]?.text).toContain("use list_notes");
   });
 
   it("serves MCP requests only at /mcp", async () => {
