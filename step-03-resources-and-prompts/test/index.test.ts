@@ -22,11 +22,38 @@ type McpResponse = {
     message: string;
   };
   result?: {
+    contents?: Array<{
+      mimeType?: string;
+      text?: string;
+      uri: string;
+    }>;
     content?: Array<{
       text: string;
       type: string;
     }>;
     isError?: boolean;
+    messages?: Array<{
+      content: {
+        text?: string;
+        type: string;
+      };
+      role: string;
+    }>;
+    prompts?: Array<{
+      arguments?: Array<{
+        name: string;
+        required?: boolean;
+      }>;
+      name: string;
+    }>;
+    resources?: Array<{
+      name: string;
+      uri: string;
+    }>;
+    resourceTemplates?: Array<{
+      name: string;
+      uriTemplate: string;
+    }>;
     structuredContent?: Record<string, unknown>;
     tools?: McpTool[];
   };
@@ -54,6 +81,12 @@ async function sendMcpRequest(
     "mcp-method": method,
   });
   if (method === "tools/call" && typeof params.name === "string") {
+    headers.set("mcp-name", params.name);
+  }
+  if (method === "resources/read" && typeof params.uri === "string") {
+    headers.set("mcp-name", params.uri);
+  }
+  if (method === "prompts/get" && typeof params.name === "string") {
     headers.set("mcp-name", params.name);
   }
 
@@ -103,8 +136,67 @@ async function clearNotes(): Promise<void> {
   } while (cursor);
 }
 
-describe("Step 02 notes tools", () => {
+describe("Step 03 notes server", () => {
   beforeEach(clearNotes);
+
+  it("lists notes through the resource template and reads note text", async () => {
+    const note = {
+      id: "00000000-0000-4000-8000-000000000001",
+      title: "Follow up",
+      content: "Send the price list Friday.",
+      createdAt: "2026-12-07T00:00:00.000Z",
+    };
+    await env.NOTES.put(`note:${note.id}`, JSON.stringify(note));
+
+    const templates = await sendMcpRequest("resources/templates/list");
+    expect(templates.body.result?.resourceTemplates).toContainEqual(
+      expect.objectContaining({ name: "notes", uriTemplate: "note://{id}" }),
+    );
+
+    const listed = await sendMcpRequest("resources/list");
+    expect(listed.body.result?.resources).toContainEqual(
+      expect.objectContaining({ name: note.title, uri: `note://${note.id}` }),
+    );
+
+    const read = await sendMcpRequest(
+      "resources/read",
+      { uri: `note://${note.id}` },
+    );
+    expect(read.body.result?.contents?.[0]).toMatchObject({
+      mimeType: "text/plain",
+      text: "Follow up\n\nSend the price list Friday.",
+      uri: `note://${note.id}`,
+    });
+  });
+
+  it("offers summarize_notes with an optional tag and tool/resource instructions", async () => {
+    const listed = await sendMcpRequest("prompts/list");
+    expect(listed.body.result?.prompts).toEqual([
+      expect.objectContaining({
+        name: "summarize_notes",
+        arguments: [expect.objectContaining({ name: "tag", required: false })],
+      }),
+    ]);
+
+    const tagged = await sendMcpRequest("prompts/get", {
+      name: "summarize_notes",
+      arguments: { tag: "renewals" },
+    });
+    const taggedText = tagged.body.result?.messages?.[0]?.content.text;
+    expect(taggedText).toContain('"renewals"');
+    expect(taggedText).toContain("list_notes");
+    expect(taggedText).toContain("nextCursor");
+    expect(taggedText).toContain("note://<id>");
+    expect(taggedText).toContain("get_note");
+
+    const unfiltered = await sendMcpRequest("prompts/get", {
+      name: "summarize_notes",
+      arguments: {},
+    });
+    expect(unfiltered.body.result?.messages?.[0]?.content.text).toContain(
+      "Include all saved notes.",
+    );
+  });
 
   it("lists four distinct tools with bounded schemas and safe annotations", async () => {
     const { response, body } = await sendMcpRequest("tools/list");
@@ -138,7 +230,10 @@ describe("Step 02 notes tools", () => {
   it("creates and retrieves a note with text and structured output", async () => {
     const created = await sendMcpRequest(
       "tools/call",
-      { name: "create_note", arguments: { title: "Follow up", content: "Send the price list Friday." } },
+      {
+        name: "create_note",
+        arguments: { title: "Follow up", content: "Send the price list Friday.", tag: "renewals" },
+      },
       2,
     );
 
@@ -149,6 +244,7 @@ describe("Step 02 notes tools", () => {
       note: {
         title: "Follow up",
         content: "Send the price list Friday.",
+        tag: "renewals",
       },
     });
 
